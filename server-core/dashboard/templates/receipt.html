@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Receipt #{{ tx.id }}</title>
+  <style>
+    @page { size: {{ cfg.receipt_width_mm }}mm auto; margin: 0; }
+    body { width: {{ cfg.receipt_width_mm - 8 }}mm; margin: 0 auto; padding: 3mm 0 6mm;
+           font: 12px/1.45 "Consolas", "Courier New", monospace; color: #000; background: #fff; }
+    h1 { font-size: 15px; text-align: center; margin: 0; overflow-wrap: anywhere; }
+    p { text-align: center; margin: 2px 0; overflow-wrap: anywhere; }
+    hr { border: 0; border-top: 1px dashed #000; margin: 6px 0; }
+    div { display: flex; justify-content: space-between; gap: 6px; }
+    .total { font-size: 16px; font-weight: bold; }
+    @media print { .no-print { display: none; } }
+  </style>
+</head>
+<body>
+  <h1>{{ shop_name }}</h1>
+  {% if cfg.receipt_address %}<p>{{ cfg.receipt_address }}</p>{% endif %}
+  <hr />
+  {% if tx.voided_at %}<p class="total">*** VOIDED ***</p>{% endif %}
+  <div><span>No.</span><span>{{ tx.id }}</span></div>
+  <div><span>Date</span><span>{{ tx.created_at | localtime("%Y-%m-%d %I:%M %p") }}</span></div>
+  {% if tx.pc %}<div><span>PC</span><span>{{ tx.pc.name }}</span></div>{% endif %}
+  {% if tx.staff_username %}<div><span>Cashier</span><span>{{ tx.staff_username }}</span></div>{% endif %}
+  <hr />
+  {% set _m = tx.seconds_added // 60 %}
+  <div><span>PC time</span><span>{% if _m >= 60 %}{{ _m // 60 }}h {{ _m % 60 }}m{% else %}{{ _m }}m{% endif %}</span></div>
+  <div class="total"><span>TOTAL</span><span>₱{{ tx.amount_php }}.00</span></div>
+  <hr />
+  {% if cfg.receipt_footer %}<p>{{ cfg.receipt_footer }}</p>{% endif %}
+  <p>This is not an official receipt.</p>
+  <p class="no-print"><button onclick="window.print()">Print</button></p>
+  <script>window.addEventListener('load', () => window.print());</script>
+</body>
+</html>

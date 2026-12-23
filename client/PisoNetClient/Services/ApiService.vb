@@ -45,6 +45,10 @@ Namespace Services
         ' Live-stream hint: >0 = server wants client to capture at this interval (ms);
         ' 0 = use the client's own configured interval.
         Public Property capture_interval_ms As Integer = 0
+        ' The cashier paused this PC: it is locked, but remaining_seconds is kept.
+        Public Property session_paused As Boolean = False
+        ' Set while this idle PC should install this client version (UpdateDownloader).
+        Public Property client_update_version As String
     End Class
 
     Public Class ApiService
@@ -53,6 +57,8 @@ Namespace Services
         Private ReadOnly _client As HttpClient
         Private ReadOnly _baseUrl As String
         Private ReadOnly _pcNumber As Integer
+        ' "1.1.0" - the build may append "+<commit>"
+        Private ReadOnly _version As String = System.Windows.Forms.Application.ProductVersion.Split("+"c)(0)
         Private _disposed As Boolean = False
 
         ' Heartbeat failure diagnostics + self-heal (see HeartbeatAsync).
@@ -157,7 +163,7 @@ Namespace Services
         ''' </summary>
         Public Async Function HeartbeatAsync() As Task(Of HeartbeatResponse)
             Try
-                Dim url = $"{_baseUrl}/api/pc/heartbeat/{_pcNumber}"
+                Dim url = $"{_baseUrl}/api/pc/heartbeat/{_pcNumber}?version={_version}"
                 Dim response = Await _client.PostAsync(url, Nothing)
                 If Not response.IsSuccessStatusCode Then
                     NoteFailure($"server answered HTTP {CInt(response.StatusCode)} {response.StatusCode}")
@@ -249,6 +255,22 @@ Namespace Services
             Catch
                 Return False
             End Try
+        End Function
+
+        ''' <summary>Saves a (large) file from the server. Throws when it fails.</summary>
+        Public Async Function DownloadFileAsync(urlPath As String, savePath As String) As Task
+            ' _client gives up after 8 s, which is right for heartbeats only.
+            Using slow = New HttpClient() With {.Timeout = TimeSpan.FromMinutes(12)}
+                If Not String.IsNullOrEmpty(AppConfig.ApiKey) Then
+                    slow.DefaultRequestHeaders.Add("X-API-Key", AppConfig.ApiKey)
+                End If
+                Using response = Await slow.GetAsync(_baseUrl & urlPath, HttpCompletionOption.ResponseHeadersRead)
+                    response.EnsureSuccessStatusCode()
+                    Using file = IO.File.Create(savePath)
+                        Await response.Content.CopyToAsync(file)
+                    End Using
+                End Using
+            End Using
         End Function
 
         ' Adapter descriptions that are never the PC's real network card.

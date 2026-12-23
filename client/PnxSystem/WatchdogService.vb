@@ -86,6 +86,7 @@ Public Class WatchdogService
     End Sub
 
     Private Sub OnTick(sender As Object, e As ElapsedEventArgs)
+        If Not Environment.UserInteractive Then ClientUpdater.InstallIfReady(AddressOf Log)
         EnsureClientRunning()
     End Sub
 

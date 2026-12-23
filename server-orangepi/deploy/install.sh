@@ -31,6 +31,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 [ "$HERE" = "$SERVER_DIR" ] || die "The repo must be cloned to $INSTALL_ROOT (this script is in $HERE).
        sudo git clone <repo-url> $INSTALL_ROOT"
 [ -f "$SERVER_DIR/main.py" ] || die "$SERVER_DIR/main.py not found."
+[ -f "$INSTALL_ROOT/server-core/app.py" ] || die "$INSTALL_ROOT/server-core not found — the clone is incomplete (git pull)."
 
 say 1/6 "System packages"
 apt-get update -qq

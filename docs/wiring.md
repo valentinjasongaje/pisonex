@@ -399,7 +399,7 @@ All GPIO pins used by this project at a glance:
 | Entire column dead (1,4,7,* or 2,5,8,0 or 3,6,9,#) | Col wire disconnected or wrong pin | Re-check the column GPIO connection |
 | Keys register wrong characters | Row or column wires in wrong order | Run `test_keypad.py` and compare actual vs expected output |
 | One key only works when another is held | Connector pins swapped (e.g. R4↔C3) | Swap wires or update `KEYPAD_ROWS`/`KEYPAD_COLS` in `.env` |
-| No keys detected at all | GPIO not set up, RPi.GPIO not installed | Run `sudo pip install RPi.GPIO` and check `test_keypad.py` |
+| No keys detected at all | GPIO not set up, GPIO library not installed | Re-run `server/deploy/install.sh` (installs `rpi-lgpio`) and check `test_keypad.py` |
 
 ### Coin Slot
 

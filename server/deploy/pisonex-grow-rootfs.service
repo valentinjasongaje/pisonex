@@ -1,0 +1,13 @@
+# Grows the SD card's root partition to the whole card, once, then disables
+# itself. install.sh installs it switched OFF; deploy/make-release.sh switches it
+# on for customer images, which tools/shrink-image.sh shrinks to ~3 GB.
+[Unit]
+Description=Pisonex: grow the root filesystem to the full SD card (first boot)
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/pisonex-grow-rootfs
+
+[Install]
+WantedBy=multi-user.target

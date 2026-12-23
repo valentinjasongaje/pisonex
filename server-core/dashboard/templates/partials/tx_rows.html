@@ -1,0 +1,30 @@
+{# Rows of an entry table. Needs: transactions. Optional: hide_staff. #}
+{% for tx in transactions %}
+<tr {% if tx.voided_at %}class="tx-voided"{% endif %}>
+  <td class="tx-id">{{ tx.id }}</td>
+  <td>
+    {% if tx.pc %}
+    <span class="pc-pill pill-locked"><span class="pc-pill-dot"></span>PC {{ "%02d" | format(tx.pc.pc_number) }}</span>
+    {% else %}<span class="tx-id">&mdash;</span>{% endif %}
+  </td>
+  <td class="tx-money">{% if tx.amount_php %}₱{{ tx.amount_php }}{% else %}Free{% endif %}</td>
+  <td class="tx-time">
+    {% set _h = tx.seconds_added // 3600 %}{% set _m = (tx.seconds_added % 3600) // 60 %}{% set _s = tx.seconds_added % 60 %}
+    {% if _h > 0 %}{{ _h }}h {{ _m }}m{% elif _m > 0 %}{{ _m }}m {{ _s }}s{% else %}{{ _s }}s{% endif %}
+  </td>
+  {% if not hide_staff %}
+  <td>{{ tx.staff_username or ("Coin slot" if variant.HAS_COIN_SLOT else "—") }}</td>
+  {% endif %}
+  <td class="tx-date">{{ tx.created_at | localtime('%Y-%m-%d %I:%M:%S %p') }}</td>
+  <td class="tx-actions">
+    {% if tx.voided_at %}
+    <span class="tx-void-note">Voided by {{ tx.voided_by }}: {{ tx.void_reason }}</span>
+    {% else %}
+    <button type="button" class="btn btn-sm btn-default" onclick="printReceipt({{ tx.id }})">Receipt</button>
+    {% if "void" in (request.state.perms or []) %}
+    <button type="button" class="btn btn-sm btn-danger" onclick="voidTransaction({{ tx.id }}, {{ tx.amount_php }})">Void</button>
+    {% endif %}
+    {% endif %}
+  </td>
+</tr>
+{% endfor %}

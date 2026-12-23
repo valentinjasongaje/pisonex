@@ -1,9 +1,9 @@
 """
 Quick diagnostic — run this on the Pi to see what signal BCM 4 is getting.
 
-    sudo systemctl stop pisonet
-    cd /home/shogunlee3214/Documents/pisonex/server
-    sudo venv/bin/python test_coin_signal.py
+    sudo systemctl stop pisonex
+    cd /opt/pisonex/server
+    sudo /opt/pisonex/venv/bin/python test_coin_signal.py
 
 Insert a coin while it is running.  It will print every transition it sees
 (RISING and FALLING) with a timestamp, plus the resting level of the pin.
@@ -18,7 +18,7 @@ import sys
 try:
     import RPi.GPIO as GPIO
 except ImportError:
-    sys.exit("RPi.GPIO not found — run this on the Raspberry Pi.")
+    sys.exit("RPi.GPIO not found — run this on the Raspberry Pi with /opt/pisonex/venv/bin/python (package: rpi-lgpio).")
 
 COIN_PIN  = 4
 RELAY_PIN = 6

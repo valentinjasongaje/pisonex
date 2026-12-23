@@ -1,9 +1,9 @@
 """
 Keypad diagnostic — run this on the Pi to verify all 12 keys are working.
 
-    sudo systemctl stop pisonet
-    cd /home/shogunlee3214/Documents/pisonex/server
-    sudo venv/bin/python test_keypad.py
+    sudo systemctl stop pisonex
+    cd /opt/pisonex/server
+    sudo /opt/pisonex/venv/bin/python test_keypad.py
 
 Press every key on the keypad one by one. Each press is printed with a
 timestamp. A live checklist shows which keys have been detected and which
@@ -19,7 +19,7 @@ import sys
 try:
     import RPi.GPIO as GPIO
 except ImportError:
-    sys.exit("RPi.GPIO not found — run this on the Raspberry Pi.")
+    sys.exit("RPi.GPIO not found — run this on the Raspberry Pi with /opt/pisonex/venv/bin/python (package: rpi-lgpio).")
 
 # ── Pin config ────────────────────────────────────────────────────────────────
 ROWS = [17, 27, 22, 10]   # R1 → R4  (driven HIGH one at a time)

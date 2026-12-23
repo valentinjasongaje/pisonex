@@ -28,6 +28,13 @@ import win32event
 import win32evtlogutil
 from pathlib import Path
 
+# In-app update: this copy of the exe only runs updater.py (see services/update_service.py).
+# It must not touch .env, the service or any app module.
+if len(sys.argv) == 2 and sys.argv[1] == "apply-update":
+    import updater
+    updater.run(Path(sys.executable).resolve().parent.parent)
+    sys.exit(0)
+
 # ── Working directory resolution ──────────────────────────────────────────────────────────────
 # When frozen by PyInstaller (onedir), sys.executable is PisoNetServer.exe.
 # When running as a Windows service the CWD is C:\Windows\System32 by default,

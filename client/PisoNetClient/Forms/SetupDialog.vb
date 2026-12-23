@@ -141,6 +141,9 @@ Namespace Forms
             If pin.Length < 4 Then
                 Warn("Admin password must be at least 4 characters.") : Return
             End If
+            If Config.LicenseStore.IsDefaultPin(pin) Then
+                Warn("1234 is the default password. Choose another one.") : Return
+            End If
             If pin <> pin2 Then
                 Warn("Passwords do not match.") : Return
             End If

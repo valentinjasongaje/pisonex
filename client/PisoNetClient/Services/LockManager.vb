@@ -114,6 +114,11 @@ Namespace Services
             _lockForm.UpdateCoinSlot(enabled)
         End Sub
 
+        ''' <summary>Shows "Paused" and the kept time on the lock screen, or removes it.</summary>
+        Public Sub UpdatePaused(paused As Boolean, remainingSeconds As Integer)
+            _lockForm.UpdatePaused(paused, remainingSeconds)
+        End Sub
+
         ''' <summary>
         ''' Persistent "Traditional Café Mode" business-model toggle (admin-set
         ''' via Settings) — hides the Insert Coin button entirely when

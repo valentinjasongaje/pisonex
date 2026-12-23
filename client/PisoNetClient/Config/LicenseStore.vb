@@ -80,6 +80,11 @@ Namespace Config
 
         Private Const DEFAULT_PIN As String = "1234"
 
+        ''' <summary>True for the password every new client starts with. It may not be kept.</summary>
+        Public Function IsDefaultPin(pin As String) As Boolean
+            Return pin = DEFAULT_PIN
+        End Function
+
         ''' <summary>
         ''' Saves the admin PIN as a SHA-256 hash. The plain text is never persisted.
         ''' </summary>
@@ -115,6 +120,7 @@ Namespace Config
         ''' </summary>
         Public Function GetLegacyPinForSetup() As String
             If Not String.IsNullOrEmpty(GetValue("AdminPinHash")) Then Return ""
+            If IsDefaultPin(AppConfig.AdminPin) Then Return ""   ' make them choose one
             Return AppConfig.AdminPin
         End Function
 

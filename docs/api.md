@@ -1,7 +1,7 @@
 # PisoNet API Documentation
 
 > **Base URL:** `http://<raspberry-pi-ip>`
-> **Version:** 1.0.9
+> **Version:** 1.1.0
 
 ---
 
@@ -31,7 +31,7 @@ Returns server status. No authentication required.
 ```json
 {
   "status": "ok",
-  "version": "1.0.9"
+  "version": "1.1.0"
 }
 ```
 
@@ -833,32 +833,37 @@ Sends the wake signal to every **offline** PC with a known MAC.
 
 ---
 
-### POST `/dashboard/api/pc/{pc_number}/rename`
+### POST `/dashboard/api/pc/{pc_number}/edit`
 
-Rename a PC from the dashboard.
+Change the name and MAC address of a PC. Admin only. Body: `{"name": "VIP 1", "mac_address": "AA:BB:CC:DD:EE:FF"}`.
+`200 {"pc_number": 1, "name": "VIP 1", "mac_address": "AA:BB:CC:DD:EE:FF"}`; `409` another PC has that MAC;
+`422` empty name or bad MAC.
 
-**Content-Type:** `application/json`
+### DELETE `/dashboard/api/pc/{pc_number}`
 
-**Request Body**
+Remove a PC that is off and has no time. Admin only. Its sales stay in the reports; the PC returns if it
+connects again. `409` when it is on or has time left.
 
-| Field  | Type   | Required | Description      |
-|--------|--------|----------|------------------|
-| `name` | string | ✅       | New display name |
+### POST `/dashboard/api/pc/{pc_number}/pause` · `/resume` · `/transfer`
 
-**Example Request**
-```bash
-curl -X POST http://192.168.1.100/dashboard/api/pc/1/rename \
-  -H "Content-Type: application/json" \
-  -d '{"name": "Gaming PC 1"}'
-```
+Pause the time, continue it, or move it to a free PC (`{"to_pc": 4}`). Permission `pause_transfer`.
+`409` with the reason when it is not possible.
 
-**Response `200 OK`**
-```json
-{
-  "pc_number": 1,
-  "name": "Gaming PC 1"
-}
-```
+### POST `/dashboard/api/transactions/{id}/void`
+
+Body `{"reason": "typed the wrong amount"}`. `200 {"status": "voided", "amount_php": 20, "seconds_taken_back": 7100}`.
+Admin: any entry. Cashier: permission `void`, own entries of the last 24 hours. `409` already voided.
+
+### Shifts and expenses
+
+| Endpoint | Body |
+|----------|------|
+| POST `/dashboard/api/shift/open` | `{"opening_cash": 500}` |
+| POST `/dashboard/api/shift/{id}/close` | `{"counted_cash": 1240.5, "note": ""}` → `{"expected": …, "difference": …}` |
+| POST `/dashboard/api/expenses` | `{"amount": 45.5, "category": "Supplies", "note": "", "spent_on": "2026-12-23", "from_drawer": true}` |
+| DELETE `/dashboard/api/expenses/{id}` | admin |
+| POST `/dashboard/api/settings/receipt` | `{"name": "", "address": "", "footer": "", "width_mm": 58, "auto_print": false}`, admin |
+| POST `/dashboard/api/settings/cashier-permissions` | `{"allowed": ["add_time", "lock", "pause_transfer", "void", "expenses", "announce", "coin_slot"]}`, admin |
 
 ---
 

@@ -1,31 +1,39 @@
 #!/bin/bash
 # ─────────────────────────────────────────────────────────────────────
-#  shrink-image.sh — make a Pisonex Orange Pi SD image small and fast to flash
+#  shrink-image.sh — make a Pisonex SD image small and fast to flash
 #
 #  Win32 Disk Imager reads the whole card (e.g. 15.9 GB, mostly empty), and
 #  Etcher then writes all of it. This shrinks the root filesystem to its data
-#  plus a small margin (~2.4 GB) and re-enables Armbian's first-boot resize,
-#  so the card still grows to its full size on the customer's first boot.
+#  plus a small margin (~2.4 GB) and re-enables the first-boot resize (Armbian's
+#  on the Orange Pi, pisonex-grow-rootfs on the Raspberry Pi), so the card still
+#  grows to its full size on the customer's first boot.
 #  The .img.gz download hardly changes; flashing gets ~6x faster and the image
 #  fits 4–8 GB cards.
 #
 #  Usage (Linux or WSL — needs e2fsprogs, fdisk/sfdisk, gzip):
-#      tools/shrink-image.sh <card.img> <out.img.gz> [expected-version]
-#  From Windows use:  python tools/release.py image <card.img>
+#      tools/shrink-image.sh <card.img> <out.img.gz> [expected-version] [opi|rpi]
+#  From Windows use:  python tools/release.py image <card.img> [--board rpi]
 #
 #  The input image is never modified. Work files go next to the output.
 # ─────────────────────────────────────────────────────────────────────
 set -euo pipefail
 
-IN="${1:-}"; OUT="${2:-}"; EXPECT="${3:-}"
+IN="${1:-}"; OUT="${2:-}"; EXPECT="${3:-}"; BOARD="${4:-opi}"
 [ -n "$IN" ] && [ -n "$OUT" ] || { sed -n '4,16p' "$0"; exit 2; }
 [ -f "$IN" ] || { echo "input not found: $IN" >&2; exit 1; }
 case "$OUT" in *.img.gz) ;; *) echo "output must end in .img.gz" >&2; exit 1 ;; esac
 
 MARGIN_BYTES=$((128 * 1024 * 1024))   # free space left in the shrunk filesystem
 ALIGN_BYTES=$((16 * 1024 * 1024))     # SD-card erase-block alignment
-UNIT=/usr/lib/systemd/system/armbian-resize-filesystem.service
-LINK=/etc/systemd/system/basic.target.wants/armbian-resize-filesystem.service
+case "$BOARD" in
+    opi) PARTS=1; SERVER=server-orangepi         # Armbian: one ext4 partition
+         UNIT=/usr/lib/systemd/system/armbian-resize-filesystem.service
+         LINK=/etc/systemd/system/basic.target.wants/armbian-resize-filesystem.service ;;
+    rpi) PARTS=2; SERVER=server                  # Raspberry Pi OS: FAT boot + ext4 root
+         UNIT=/etc/systemd/system/pisonex-grow-rootfs.service
+         LINK=/etc/systemd/system/multi-user.target.wants/pisonex-grow-rootfs.service ;;
+    *) echo "board must be opi or rpi" >&2; exit 2 ;;
+esac
 
 die()  { echo "[x] $*" >&2; exit 1; }
 step() { printf '\n== %s\n' "$*"; }
@@ -42,10 +50,11 @@ fsval() { dumpe2fs -h "$PART" 2>/dev/null | awk -F: -v k="$1" '$1==k {gsub(/ /,"
 
 step "1. partition table"
 mapfile -t ROWS < <(sfdisk -d "$IN" | grep 'start=')
-[ "${#ROWS[@]}" -eq 1 ] || die "expected exactly one partition, found ${#ROWS[@]}"
-START=$(sed -E 's/.*start= *([0-9]+).*/\1/' <<<"${ROWS[0]}")
-SIZE=$(sed -E 's/.*size= *([0-9]+).*/\1/' <<<"${ROWS[0]}")
-TYPE=$(sed -E 's/.*type= *([0-9a-fA-F]+).*/\1/' <<<"${ROWS[0]}")
+[ "${#ROWS[@]}" -eq "$PARTS" ] || die "expected $PARTS partition(s) for board '$BOARD', found ${#ROWS[@]} — wrong --board?"
+ROOT_ROW="${ROWS[$((PARTS - 1))]}"                          # root is the last partition
+START=$(sed -E 's/.*start= *([0-9]+).*/\1/' <<<"$ROOT_ROW")
+SIZE=$(sed -E 's/.*size= *([0-9]+).*/\1/' <<<"$ROOT_ROW")
+TYPE=$(sed -E 's/.*type= *([0-9a-fA-F]+).*/\1/' <<<"$ROOT_ROW")
 [ "$TYPE" = "83" ] || die "partition type $TYPE is not Linux (83)"
 echo "root partition: start sector $START, $SIZE sectors"
 
@@ -62,11 +71,15 @@ echo "release marker: ${MARKER:-<none>}"
 if [ -n "$EXPECT" ]; then
     case "$MARKER" in "v$EXPECT "*) ;; *) die "image is not v$EXPECT (marker: '${MARKER:-none}') — was make-release.sh run for this version?" ;; esac
 fi
-if debugfs -R "stat /opt/pisonex/server-orangepi/main.py" "$PART" 2>/dev/null | grep -q '^Inode:'; then
-    die "server source (main.py) is still on the card — run make-release.sh --commit before imaging"
+if debugfs -R "stat /opt/pisonex/$SERVER/main.py" "$PART" 2>/dev/null | grep -q '^Inode:' ||
+   debugfs -R "stat /opt/pisonex/server-core/app.py" "$PART" 2>/dev/null | grep -q '^Inode:'; then
+    die "server source (.py) is still on the card — run make-release.sh --commit before imaging"
 fi
 
-step "3. grow-on-first-boot (Armbian resize service)"
+debugfs -R "stat /opt/pisonex/$SERVER/main.pyc" "$PART" 2>/dev/null | grep -q '^Inode:' \
+    || die "no $SERVER/main.pyc on the card — wrong --board, or make-release.sh --commit was not run"
+
+step "3. grow-on-first-boot ($(basename "$UNIT"))"
 debugfs -R "stat $UNIT" "$PART" 2>/dev/null | grep -q '^Inode:' \
     || die "$UNIT not in the image — the card would stay at the shrunk size"
 if debugfs -R "stat $LINK" "$PART" 2>/dev/null | grep -q '^Inode:'; then
@@ -93,9 +106,9 @@ truncate -s $((TARGET * BS)) "$PART"
 echo "$(( MIN * BS / 1048576 )) MiB minimum -> $(( TARGET * BS / 1048576 )) MiB ($(( $(fsval "Free blocks") * BS / 1048576 )) MiB free)"
 
 step "5. build the small image"
-head -c $((START * 512)) "$IN" > "$SMALL"                    # MBR + U-Boot area
+head -c $((START * 512)) "$IN" > "$SMALL"                    # everything before root (MBR, U-Boot / boot partition)
 cat "$PART" >> "$SMALL"
-echo "$START,$(( TARGET * BS / 512 ))" | sfdisk -q -N 1 --no-reread --no-tell-kernel "$SMALL"
+echo "$START,$(( TARGET * BS / 512 ))" | sfdisk -q -N "$PARTS" --no-reread --no-tell-kernel "$SMALL"
 
 step "6. verify"
 WANT=$(( START * 512 + TARGET * BS ))
@@ -103,7 +116,7 @@ WANT=$(( START * 512 + TARGET * BS ))
 OUTSIDE=$(cmp -l -n $((START * 512)) "$IN" "$SMALL" | awk '$1 < 447 || $1 > 510' | wc -l || true)
 [ "$OUTSIDE" -eq 0 ] || die "$OUTSIDE bytes outside the partition table changed in the boot area"
 cmp -s -n $((TARGET * BS)) -i $((START * 512)):0 "$SMALL" "$PART" || die "partition copy mismatch"
-[ "$(sfdisk -d "$SMALL" | grep -c 'start=')" -eq 1 ] || die "partition table broken"
+[ "$(sfdisk -d "$SMALL" | grep -c 'start=')" -eq "$PARTS" ] || die "partition table broken"
 echo "boot area unchanged (only the partition entry), partition intact, size $(( WANT / 1048576 )) MiB"
 
 step "7. compress"

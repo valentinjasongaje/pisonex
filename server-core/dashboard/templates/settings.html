@@ -1,0 +1,648 @@
+{% extends "layout.html" %}
+{% block content %}
+
+<div class="page-header">
+  <h1>Settings</h1>
+</div>
+
+<!-- 2-column grid wrapper — collapses to 1 column on mobile via #settings-grid media query -->
+<div id="settings-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:1.5rem;align-items:start;">
+
+  <!-- Row 1 col 1: Branch -->
+  <div class="card">
+    <h2>Branch</h2>
+    <p style="font-size:.85rem;color:var(--gray);margin:.5rem 0 1rem;">
+      Identifies this café installation in the pisonex.com customer portal.
+      PCs with the same branch name are grouped together.
+      Leave blank to appear under "Unassigned".
+    </p>
+    <div class="form-group">
+      <label for="cfg-branch-name" style="font-size:.8rem;font-weight:600;color:var(--text-dim);">Branch Name</label>
+      <input type="text" id="cfg-branch-name" maxlength="120"
+        placeholder="e.g. Tomas Morato Branch"
+        value="{{ branch_name }}"
+        style="margin-top:.4rem;width:100%;" />
+    </div>
+    <div style="margin-top:1.25rem;display:flex;align-items:center;gap:12px;">
+      <button class="btn btn-primary" onclick="saveBranchName()">Save</button>
+      <span id="branch-status" style="font-size:.85rem;"></span>
+    </div>
+  </div>
+
+  <!-- Row 1 col 2: General -->
+  <div class="card">
+    <h2>General</h2>
+    <div class="form-group" style="margin-top:1rem;">
+      <label for="cfg-idle-shutdown" style="font-size:.8rem;font-weight:600;color:var(--text-dim);">Idle Auto-Shutdown</label>
+      <p style="font-size:.8rem;color:var(--gray);margin:.25rem 0 .5rem;">
+        Automatically shut down a PC that has been locked and idle for this many minutes (0 = disabled).
+      </p>
+      <div class="input-suffix" style="max-width:180px;">
+        <input type="number" id="cfg-idle-shutdown" min="0" max="60"
+          value="{{ config.idle_auto_shutdown_minutes }}" />
+        <span class="suffix">min</span>
+      </div>
+    </div>
+    {% if variant.HAS_COIN_SLOT %}
+    <div class="form-group" style="margin-top:1rem;">
+      <label for="cfg-idle-timeout" style="font-size:.8rem;font-weight:600;color:var(--text-dim);">Coin Slot Idle Timeout</label>
+      <p style="font-size:.8rem;color:var(--gray);margin:.25rem 0 .5rem;">
+        How long the coin slot stays open after the last coin before auto-closing (seconds).
+        Should match the countdown bar duration in the client.
+      </p>
+      <div class="input-suffix" style="max-width:180px;">
+        <input type="number" id="cfg-idle-timeout" min="5" max="300"
+          value="{{ idle_timeout }}" />
+        <span class="suffix">sec</span>
+      </div>
+    </div>
+    {% else %}
+    <div class="form-group" style="margin-top:1rem;">
+      <label class="toggle-label">
+        <input type="checkbox" id="cfg-traditional-mode"
+          {% if traditional_mode_enabled %}checked{% endif %} onchange="saveTraditionalMode()" />
+        <span>Traditional Café Mode</span>
+      </label>
+      <p style="font-size:.8rem;color:var(--gray);margin:.5rem 0 0 24px;">
+        Turn this on when a cashier handles all sessions. It hides the coin-slot
+        buttons and counts every Add Time as a sale.
+      </p>
+      <span id="traditional-mode-status" style="font-size:.85rem;margin-left:24px;"></span>
+    </div>
+    {% endif %}
+    <div style="margin-top:1.25rem;display:flex;align-items:center;gap:12px;">
+      <button class="btn btn-primary" onclick="saveGeneral()">Save</button>
+      <span id="idle-status" style="font-size:.85rem;"></span>
+    </div>
+  </div>
+
+  {% if variant.HAS_COIN_SLOT %}
+  <!-- Row 2: Coin Slot Hardware — spans both columns -->
+  <div class="card" style="grid-column:1 / -1;">
+    <h2>Coin Slot Hardware</h2>
+    <p style="font-size:.85rem;color:var(--gray);margin:.5rem 0 1rem;">
+      GPIO pins and timing for the UCB&nbsp;Mini coin acceptor and its power relay.
+      {{ variant.PIN_HELP | safe }} Saving re-initialises the coin
+      hardware immediately — no restart needed.
+    </p>
+    <!-- 3-column inner grid for the 5 fields -->
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:1rem;">
+      <div class="form-group" style="margin:0;">
+        <label for="cfg-coin-pin" style="font-size:.8rem;font-weight:600;color:var(--text-dim);">Coin Signal Pin</label>
+        <p style="font-size:.78rem;color:var(--gray);margin:.2rem 0 .4rem;">Pin that reads coin pulses.</p>
+        <input type="number" id="cfg-coin-pin" min="0" max="{{ variant.MAX_PIN }}"
+          value="{{ coin.coin_pin }}" style="width:100%;" />
+      </div>
+      <div class="form-group" style="margin:0;">
+        <label for="cfg-relay-pin" style="font-size:.8rem;font-weight:600;color:var(--text-dim);">Relay Pin</label>
+        <p style="font-size:.78rem;color:var(--gray);margin:.2rem 0 .4rem;">Pin that powers the acceptor.</p>
+        <input type="number" id="cfg-relay-pin" min="0" max="{{ variant.MAX_PIN }}"
+          value="{{ coin.relay_pin }}" style="width:100%;" />
+      </div>
+      <div class="form-group" style="margin:0;">
+        <label for="cfg-coin-edge" style="font-size:.8rem;font-weight:600;color:var(--text-dim);">Signal Edge</label>
+        <p style="font-size:.78rem;color:var(--gray);margin:.2rem 0 .4rem;">FALLING = optocoupler; RISING = direct.</p>
+        <select id="cfg-coin-edge" style="width:100%;">
+          <option value="FALLING" {% if coin.coin_edge == "FALLING" %}selected{% endif %}>FALLING</option>
+          <option value="RISING"  {% if coin.coin_edge == "RISING"  %}selected{% endif %}>RISING</option>
+        </select>
+      </div>
+      <div class="form-group" style="margin:0;">
+        <label for="cfg-coin-debounce" style="font-size:.8rem;font-weight:600;color:var(--text-dim);">Debounce</label>
+        <p style="font-size:.78rem;color:var(--gray);margin:.2rem 0 .4rem;">Ignore pulses closer than this (0–1000).</p>
+        <div class="input-suffix">
+          <input type="number" id="cfg-coin-debounce" min="0" max="1000"
+            value="{{ coin.coin_debounce_ms }}" />
+          <span class="suffix">ms</span>
+        </div>
+      </div>
+      <div class="form-group" style="margin:0;">
+        <label for="cfg-coin-timeout" style="font-size:.8rem;font-weight:600;color:var(--text-dim);">Pulse Timeout</label>
+        <p style="font-size:.78rem;color:var(--gray);margin:.2rem 0 .4rem;">Silence before finalising a batch (0.1–30).</p>
+        <div class="input-suffix">
+          <input type="number" id="cfg-coin-timeout" min="0.1" max="30" step="0.1"
+            value="{{ coin.coin_pulse_timeout }}" />
+          <span class="suffix">sec</span>
+        </div>
+      </div>
+      <div style="display:flex;align-items:flex-end;gap:12px;padding-bottom:.15rem;">
+        <button class="btn btn-primary" onclick="saveCoinConfig()">Save</button>
+        <span id="coin-status" style="font-size:.85rem;"></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Row 3 col 1: Network -->
+  <div class="card">
+    <h2>Network</h2>
+    <p style="font-size:.85rem;color:var(--gray);margin:.5rem 0 1rem;">
+      Configure the {{ variant.BOARD }}'s IP address. Changes apply immediately — if you
+      set a static IP you must reconnect to that address.
+    </p>
+    <div id="net-loading" style="font-size:.85rem;color:var(--text-dim);">Loading…</div>
+    <div id="net-form" style="display:none;">
+      <div class="form-group" style="margin-bottom:.8rem;">
+        <label style="font-size:.8rem;font-weight:600;color:var(--text-dim);">Interface</label>
+        <input id="net-iface" type="text" readonly
+          style="max-width:120px;width:100%;margin-top:.3rem;
+                 background:rgba(255,255,255,.04);border:1px solid var(--border);
+                 border-radius:6px;padding:.35rem .6rem;color:var(--text-dim);font-size:.85rem;" />
+      </div>
+      <div class="form-group" style="margin-bottom:.8rem;">
+        <label style="font-size:.8rem;font-weight:600;color:var(--text-dim);">Mode</label>
+        <div style="display:flex;gap:1.5rem;margin-top:.45rem;">
+          <label class="toggle-label">
+            <input type="radio" name="net-mode" value="dhcp" id="net-radio-dhcp" onchange="onNetModeChange()" />
+            <span>DHCP (automatic)</span>
+          </label>
+          <label class="toggle-label">
+            <input type="radio" name="net-mode" value="static" id="net-radio-static" onchange="onNetModeChange()" />
+            <span>Static IP</span>
+          </label>
+        </div>
+      </div>
+      <div id="net-static-fields" style="display:none;">
+        <div class="form-group" style="margin-bottom:.6rem;">
+          <label style="font-size:.8rem;font-weight:600;color:var(--text-dim);">IP Address</label>
+          <input id="net-ip" type="text" placeholder="192.168.1.21"
+            style="max-width:200px;width:100%;margin-top:.3rem;" />
+        </div>
+        <div class="form-group" style="margin-bottom:.6rem;">
+          <label style="font-size:.8rem;font-weight:600;color:var(--text-dim);">Subnet Mask</label>
+          <input id="net-mask" type="text" placeholder="255.255.255.0"
+            style="max-width:200px;width:100%;margin-top:.3rem;" />
+        </div>
+        <div class="form-group" style="margin-bottom:.6rem;">
+          <label style="font-size:.8rem;font-weight:600;color:var(--text-dim);">Gateway</label>
+          <input id="net-gw" type="text" placeholder="192.168.1.1"
+            style="max-width:200px;width:100%;margin-top:.3rem;" />
+        </div>
+        <div class="form-group" style="margin-bottom:.75rem;">
+          <label style="font-size:.8rem;font-weight:600;color:var(--text-dim);">DNS</label>
+          <input id="net-dns" type="text" placeholder="8.8.8.8"
+            style="max-width:200px;width:100%;margin-top:.3rem;" />
+        </div>
+      </div>
+      <p id="net-warn" style="font-size:.78rem;color:#f59e0b;margin:.4rem 0;display:none;">
+        ⚠ Changing the IP will disconnect you — reconnect to the new address.
+      </p>
+      <div style="margin-top:1rem;display:flex;align-items:center;gap:12px;">
+        <button class="btn btn-primary" onclick="saveNetworkConfig()">Apply</button>
+        <span id="net-status" style="font-size:.85rem;"></span>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- Monitoring -->
+  <div class="card">
+    <h2>Monitoring</h2>
+    <p style="font-size:.85rem;color:var(--gray);margin:.5rem 0 1rem;">
+      Controls how PC screens are streamed to the admin dashboard.
+    </p>
+
+    <div style="display:flex;flex-direction:column;gap:1rem;">
+      <div>
+        <label class="toggle-label" for="cfg-ffmpeg-enabled">
+          <input type="checkbox" id="cfg-ffmpeg-enabled"
+            {% if ffmpeg_streaming_enabled %}checked{% endif %} />
+          Enable FFmpeg Live Streaming
+        </label>
+        <p style="font-size:.8rem;color:var(--gray);margin:.5rem 0 0 24px;">
+          When enabled, opening a PC in fullscreen starts an FFmpeg process on the
+          Windows PC and streams real-time MPEG1 video to the dashboard — giving
+          smooth, high-quality live video with readable text.<br><br>
+          When <em>disabled</em>, the fullscreen view falls back to the normal
+          1-second JPEG snapshot stream — lower quality but works without FFmpeg.
+        </p>
+      </div>
+    </div>
+
+    <div style="margin-top:1.25rem;display:flex;align-items:center;gap:12px;">
+      <button class="btn btn-primary" onclick="saveFfmpegSetting()">Save</button>
+      <span id="ffmpeg-status" style="font-size:.85rem;"></span>
+    </div>
+  </div>
+
+  <!-- Row 3 col 2: Security -->
+  <div class="card">
+    <h2>Security</h2>
+    <p style="font-size:.85rem;color:var(--gray);margin:.5rem 0 1rem;">
+      Client API Key restricts which devices can talk to this server.
+      When enabled, every PC client must be configured with the same key.
+      Leave disabled if your network is already isolated.
+    </p>
+    <div style="display:flex;align-items:center;gap:.75rem;margin-bottom:1rem;">
+      <span style="font-size:.8rem;font-weight:600;color:var(--text-dim);">Status:</span>
+      {% if api_key_enabled %}
+      <span id="key-status-badge" style="font-size:.75rem;padding:.2rem .6rem;background:rgba(34,197,94,.15);color:#22c55e;border:1px solid rgba(34,197,94,.3);border-radius:99px;font-weight:600;">Enabled</span>
+      {% else %}
+      <span id="key-status-badge" style="font-size:.75rem;padding:.2rem .6rem;background:rgba(148,163,184,.1);color:var(--text-dim);border:1px solid var(--border);border-radius:99px;font-weight:600;">Disabled</span>
+      {% endif %}
+    </div>
+    {% if api_key_enabled %}
+    <div style="margin-bottom:1rem;">
+      <label style="font-size:.8rem;font-weight:600;color:var(--text-dim);display:block;margin-bottom:.35rem;">Current Key</label>
+      <div style="display:flex;align-items:center;gap:.5rem;">
+        <input id="key-display" type="text" value="{{ api_key_masked }}" readonly
+          style="flex:1;font-family:monospace;font-size:.85rem;background:var(--surface-2,rgba(255,255,255,0.04));border:1px solid var(--border);border-radius:6px;padding:.4rem .65rem;color:var(--text);" />
+      </div>
+      <p style="font-size:.75rem;color:var(--gray);margin:.35rem 0 0;">Key is partially hidden. Generate a new one to see the full value.</p>
+    </div>
+    {% endif %}
+    <div id="new-key-box" style="display:none;margin-bottom:1rem;">
+      <label style="font-size:.8rem;font-weight:600;color:#22c55e;display:block;margin-bottom:.35rem;">New Key — copy this now, it won't be shown again</label>
+      <div style="display:flex;align-items:center;gap:.5rem;">
+        <input id="new-key-value" type="text" readonly
+          style="flex:1;font-family:monospace;font-size:.85rem;background:rgba(34,197,94,.07);border:1px solid rgba(34,197,94,.3);border-radius:6px;padding:.4rem .65rem;color:#22c55e;" />
+        <button class="btn btn-secondary" style="white-space:nowrap;font-size:.8rem;" onclick="copyKey()">Copy</button>
+      </div>
+    </div>
+    <div style="display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;">
+      <button class="btn btn-primary" onclick="generateKey()">Generate New Key</button>
+      {% if api_key_enabled %}
+      <button class="btn btn-danger" onclick="clearKey()">Disable</button>
+      {% endif %}
+      <span id="key-action-status" style="font-size:.85rem;"></span>
+    </div>
+  </div>
+
+  <!-- Row 4 col 1: PC Management Presets -->
+  <div class="card">
+    <h2>PC Management Presets</h2>
+    <div class="form-group" style="margin-top:1rem;">
+      <label class="toggle-label">
+        <input type="checkbox" id="cfg-preset-amounts"
+          {% if config.preset_amounts_enabled %}checked{% endif %} />
+        <span>Use PHP amount presets</span>
+      </label>
+      <p style="font-size:.8rem;color:var(--gray);margin:.5rem 0 0 24px;">
+        When enabled, the Add Time buttons show fixed PHP amounts instead of fixed minutes.
+        Transactions are recorded with the peso amount paid.
+      </p>
+      <div style="display:flex;flex-wrap:wrap;gap:.4rem;margin:.6rem 0 0 24px;">
+        {% for amt in [1, 5, 10, 15, 20, 25] %}
+        <span style="font-size:.75rem;padding:.25rem .6rem;background:var(--surface-2,rgba(255,255,255,0.05));border:1px solid var(--border);border-radius:6px;color:var(--text);">&#8369;{{ amt }}</span>
+        {% endfor %}
+      </div>
+    </div>
+    <div style="margin-top:1.25rem;display:flex;align-items:center;gap:12px;">
+      <button class="btn btn-primary" onclick="savePresetAmounts()">Save</button>
+      <span id="preset-status" style="font-size:.85rem;"></span>
+    </div>
+  </div>
+
+  <!-- Receipts -->
+  <div class="card">
+    <h2>Receipts</h2>
+    <p style="font-size:.85rem;color:var(--gray);margin:.5rem 0 1rem;">
+      Printed by the printer of the computer that shows this dashboard. Every receipt says it is not an official receipt.
+    </p>
+    <form onsubmit="return saveReceiptSettings(event)" style="display:flex;flex-direction:column;gap:12px;">
+      <div class="form-group"><label for="rc-name">Shop name</label>
+        <input type="text" id="rc-name" maxlength="60" value="{{ receipt.receipt_name or '' }}" placeholder="{{ branch_name }}" /></div>
+      <div class="form-group"><label for="rc-address">Address or phone</label>
+        <input type="text" id="rc-address" maxlength="120" value="{{ receipt.receipt_address or '' }}" /></div>
+      <div class="form-group"><label for="rc-footer">Text at the bottom</label>
+        <input type="text" id="rc-footer" maxlength="200" value="{{ receipt.receipt_footer or '' }}" placeholder="Thank you!" /></div>
+      <div class="form-group"><label for="rc-width">Paper width</label>
+        <select id="rc-width">
+          <option value="58" {% if receipt.receipt_width_mm != 80 %}selected{% endif %}>58 mm</option>
+          <option value="80" {% if receipt.receipt_width_mm == 80 %}selected{% endif %}>80 mm</option>
+        </select></div>
+      <label class="check-label"><input type="checkbox" id="rc-auto" {% if receipt.receipt_auto_print %}checked{% endif %} /> Print after every Add Time</label>
+      <div><button type="submit" class="btn btn-primary">Save</button></div>
+    </form>
+  </div>
+
+  <!-- Row 4 col 2: System Control -->
+  <div class="card">
+    <h2>System Control</h2>
+    <p style="font-size:.85rem;color:var(--gray);margin:.5rem 0 1rem;">
+      Control the PisoNet service or the {{ variant.BOARD }} itself.
+      Reboot and Shutdown will disconnect all PC clients immediately.
+    </p>
+    <div style="display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;">
+      <button class="btn btn-secondary" onclick="sysControl('restart')">&#8635; Restart Service</button>
+      <button class="btn btn-secondary" onclick="sysControl('reboot')">&#9167; Reboot {{ variant.BOARD_SHORT }}</button>
+      <button class="btn btn-danger"    onclick="sysControl('shutdown')">&#9211; Shutdown {{ variant.BOARD_SHORT }}</button>
+    </div>
+    <span id="sys-status" style="font-size:.85rem;display:block;margin-top:.75rem;"></span>
+  </div>
+
+</div><!-- end 2-column grid -->
+
+<style>
+  .input-suffix {
+    display: flex;
+    align-items: center;
+    position: relative;
+  }
+  .input-suffix input {
+    width: 100%;
+    padding-right: 40px;
+  }
+  .input-suffix .suffix {
+    position: absolute;
+    right: 10px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-dim, #94a3b8);
+    pointer-events: none;
+    opacity: 0.7;
+  }
+  .toggle-label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text, #e2e8f0);
+    cursor: pointer;
+  }
+  .toggle-label input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    accent-color: var(--blue, #3b82f6);
+  }
+  @media (max-width: 760px) {
+    #settings-grid { grid-template-columns: 1fr !important; }
+  }
+</style>
+
+<script>
+async function saveFfmpegSetting() {
+  const enabled = document.getElementById('cfg-ffmpeg-enabled').checked;
+  const el = document.getElementById('ffmpeg-status');
+  const res = await fetch('/dashboard/api/settings/ffmpeg-streaming', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ enabled }),
+  });
+  if (res.ok) {
+    el.textContent = enabled ? '✓ Live streaming enabled' : '✓ Fallback to JPEG snapshots';
+    el.style.color = 'var(--green)';
+  } else {
+    el.textContent = '✗ Save failed';
+    el.style.color = 'var(--red)';
+  }
+}
+
+async function saveBranchName() {
+  const val = document.getElementById('cfg-branch-name').value.trim();
+  const el = document.getElementById('branch-status');
+  const res = await fetch('/dashboard/api/settings/branch-name', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ branch_name: val }),
+  });
+  if (res.ok) {
+    el.textContent = 'Saved.';
+    el.style.color = 'var(--green, #22c55e)';
+  } else {
+    el.textContent = 'Failed to save.';
+    el.style.color = 'var(--red, #ef4444)';
+  }
+  setTimeout(() => el.textContent = '', 3000);
+}
+
+async function _saveConfig(body, statusId) {
+  const el = document.getElementById(statusId);
+  const res = await fetch('/dashboard/api/membership/config', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (res.ok) {
+    el.textContent = 'Saved.';
+    el.style.color = 'var(--green, #22c55e)';
+  } else {
+    el.textContent = 'Failed to save.';
+    el.style.color = 'var(--red, #ef4444)';
+  }
+  setTimeout(() => el.textContent = '', 3000);
+}
+
+async function saveGeneral() {
+  const el = document.getElementById('idle-status');
+  const shutdown = parseInt(document.getElementById('cfg-idle-shutdown').value);
+  const timeoutEl = document.getElementById('cfg-idle-timeout');   // boards with a coin slot only
+  const timeout  = timeoutEl ? parseInt(timeoutEl.value) : null;
+  if (isNaN(shutdown) || shutdown < 0 || (timeoutEl && (isNaN(timeout) || timeout < 5))) {
+    el.textContent = 'Please enter valid values.';
+    el.style.color = 'var(--red, #ef4444)';
+    return;
+  }
+  const r1 = await fetch('/dashboard/api/membership/config', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ idle_auto_shutdown_minutes: shutdown }),
+  });
+  const r2 = !timeoutEl ? { ok: true } : await fetch('/dashboard/api/settings/idle-timeout', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ seconds: timeout }),
+  });
+  if (r1.ok && r2.ok) {
+    el.textContent = 'Saved.'; el.style.color = 'var(--green, #22c55e)';
+  } else {
+    el.textContent = 'Failed to save one or more settings.'; el.style.color = 'var(--red, #ef4444)';
+  }
+  setTimeout(() => el.textContent = '', 3500);
+}
+
+function saveIdleShutdown() { saveGeneral(); }
+
+function savePresetAmounts() {
+  const val = document.getElementById('cfg-preset-amounts').checked;
+  _saveConfig({ preset_amounts_enabled: val }, 'preset-status');
+}
+
+async function saveTraditionalMode() {
+  const val = document.getElementById('cfg-traditional-mode').checked;
+  const el = document.getElementById('traditional-mode-status');
+  const res = await fetch('/dashboard/api/settings/traditional-mode', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ enabled: val }),
+  });
+  if (res.ok) {
+    el.textContent = val ? 'Traditional Café Mode enabled.' : 'Traditional Café Mode disabled — coins enabled.';
+    el.style.color = 'var(--green, #22c55e)';
+  } else {
+    el.textContent = 'Failed to save.';
+    el.style.color = 'var(--red, #ef4444)';
+  }
+  setTimeout(() => el.textContent = '', 4000);
+}
+
+async function saveCoinConfig() {
+  const el = document.getElementById('coin-status');
+  const body = {
+    coin_pin:          parseInt(document.getElementById('cfg-coin-pin').value),
+    relay_pin:         parseInt(document.getElementById('cfg-relay-pin').value),
+    coin_edge:         document.getElementById('cfg-coin-edge').value,
+    coin_debounce_ms:  parseInt(document.getElementById('cfg-coin-debounce').value),
+    coin_pulse_timeout: parseFloat(document.getElementById('cfg-coin-timeout').value),
+  };
+  if (isNaN(body.coin_pin) || isNaN(body.relay_pin) ||
+      isNaN(body.coin_debounce_ms) || isNaN(body.coin_pulse_timeout)) {
+    el.textContent = 'Please fill in all fields.';
+    el.style.color = 'var(--red, #ef4444)';
+    return;
+  }
+  const res = await fetch('/dashboard/api/settings/coin-config', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (res.ok) {
+    const data = await res.json();
+    if (data.hardware_active) {
+      el.textContent = 'Saved — coin hardware reloaded.';
+    } else if (data.detail) {
+      el.textContent = data.detail;
+    } else {
+      el.textContent = 'Saved (no coin hardware detected on this server).';
+    }
+    el.style.color = 'var(--green, #22c55e)';
+  } else {
+    let msg = 'Failed to save.';
+    try { const d = await res.json(); if (d.detail) msg = d.detail; } catch (e) {}
+    el.textContent = msg;
+    el.style.color = 'var(--red, #ef4444)';
+  }
+  setTimeout(() => el.textContent = '', 5000);
+}
+
+async function generateKey() {
+  const el = document.getElementById('key-action-status');
+  const res = await fetch('/dashboard/api/security/generate-key', { method: 'POST' });
+  if (!res.ok) { el.textContent = 'Failed.'; el.style.color = 'var(--red)'; return; }
+  const data = await res.json();
+  const box = document.getElementById('new-key-box');
+  document.getElementById('new-key-value').value = data.key;
+  box.style.display = 'block';
+  document.getElementById('key-status-badge').textContent = 'Enabled';
+  document.getElementById('key-status-badge').style.cssText = 'font-size:.75rem;padding:.2rem .6rem;background:rgba(34,197,94,.15);color:#22c55e;border:1px solid rgba(34,197,94,.3);border-radius:99px;font-weight:600;';
+  el.textContent = 'Key generated — copy it now!';
+  el.style.color = '#22c55e';
+}
+
+async function clearKey() {
+  if (!confirm('Disable client authentication? All PCs will be able to connect without a key.')) return;
+  const el = document.getElementById('key-action-status');
+  const res = await fetch('/dashboard/api/security/clear-key', { method: 'POST' });
+  if (!res.ok) { el.textContent = 'Failed.'; el.style.color = 'var(--red)'; return; }
+  document.getElementById('key-status-badge').textContent = 'Disabled';
+  document.getElementById('key-status-badge').style.cssText = 'font-size:.75rem;padding:.2rem .6rem;background:rgba(148,163,184,.1);color:var(--text-dim);border:1px solid var(--border);border-radius:99px;font-weight:600;';
+  document.getElementById('new-key-box').style.display = 'none';
+  el.textContent = 'Client auth disabled.';
+  el.style.color = 'var(--text-dim)';
+}
+
+function copyKey() {
+  const val = document.getElementById('new-key-value').value;
+  copyText(val).then(() => {
+    const el = document.getElementById('key-action-status');
+    el.textContent = 'Copied to clipboard!';
+    el.style.color = '#22c55e';
+    setTimeout(() => el.textContent = '', 2500);
+  });
+}
+
+// ── Network config ────────────────────────────────────────────────────────────
+function onNetModeChange() {
+  const isStatic = document.getElementById('net-radio-static').checked;
+  document.getElementById('net-static-fields').style.display = isStatic ? '' : 'none';
+  document.getElementById('net-warn').style.display = isStatic ? '' : 'none';
+}
+async function loadNetworkConfig() {
+  try {
+    const res = await fetch('/dashboard/api/network/config');
+    if (!res.ok) { document.getElementById('net-loading').textContent = 'Could not load network info.'; return; }
+    const d = await res.json();
+    document.getElementById('net-loading').style.display = 'none';
+    document.getElementById('net-form').style.display = '';
+    document.getElementById('net-iface').value = d.interface;
+    if (d.mode === 'static') {
+      document.getElementById('net-radio-static').checked = true;
+    } else {
+      document.getElementById('net-radio-dhcp').checked = true;
+    }
+    document.getElementById('net-ip').value   = d.ip_address || '';
+    document.getElementById('net-mask').value = d.netmask    || '255.255.255.0';
+    document.getElementById('net-gw').value   = d.gateway    || '';
+    document.getElementById('net-dns').value  = d.dns        || '8.8.8.8';
+    onNetModeChange();
+  } catch (e) {
+    document.getElementById('net-loading').textContent = 'Error loading network config.';
+  }
+}
+async function saveNetworkConfig() {
+  const el = document.getElementById('net-status');
+  const mode  = document.querySelector('input[name="net-mode"]:checked')?.value;
+  const iface = document.getElementById('net-iface').value;
+  if (!mode) { el.textContent = 'Select a mode.'; el.style.color = 'var(--red)'; return; }
+  const body = {
+    interface: iface, mode,
+    ip_address: document.getElementById('net-ip').value.trim(),
+    netmask:    document.getElementById('net-mask').value.trim(),
+    gateway:    document.getElementById('net-gw').value.trim(),
+    dns:        document.getElementById('net-dns').value.trim(),
+  };
+  if (mode === 'static' && (!body.ip_address || !body.gateway)) {
+    el.textContent = 'IP address and gateway are required for static mode.';
+    el.style.color = 'var(--red, #ef4444)'; return;
+  }
+  if (mode === 'static' && !confirm(
+    `Set static IP ${body.ip_address} on ${iface}?\n\nYou will need to reconnect to this address.`
+  )) return;
+  el.textContent = 'Applying…'; el.style.color = 'var(--text-dim)';
+  try {
+    const res = await fetch('/dashboard/api/network/config', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const data = await res.json();
+    if (res.ok) {
+      el.textContent = data.note || 'Applied.'; el.style.color = '#22c55e';
+    } else {
+      el.textContent = data.detail || 'Failed.'; el.style.color = 'var(--red, #ef4444)';
+    }
+  } catch (e) {
+    el.textContent = 'Request failed.'; el.style.color = 'var(--red, #ef4444)';
+  }
+}
+{% if variant.HAS_COIN_SLOT %}loadNetworkConfig();{% endif %}
+
+// ── System Control ────────────────────────────────────────────────────────────
+async function sysControl(action) {
+  const labels = { restart: 'Restart Service', reboot: 'Reboot {{ variant.BOARD_SHORT }}', shutdown: 'Shutdown {{ variant.BOARD_SHORT }}' };
+  const confirmMsgs = {
+    restart:  'Restart the PisoNet service? All PC clients will briefly disconnect.',
+    reboot:   'Reboot the {{ variant.BOARD }}? All PC clients will disconnect until it boots up.',
+    shutdown: 'Shut down the {{ variant.BOARD }}? All PC clients will disconnect and the server will go offline.',
+  };
+  if (!confirm(confirmMsgs[action])) return;
+  const el = document.getElementById('sys-status');
+  el.textContent = `${labels[action]}…`; el.style.color = 'var(--text-dim)';
+  try {
+    const res = await fetch(`/dashboard/api/system/${action}`, { method: 'POST' });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok) {
+      const msgs = {
+        restart:  'Service is restarting — page will reload in 5 seconds.',
+        reboot:   '{{ variant.BOARD }} is rebooting. Reconnect in ~30 seconds.',
+        shutdown: '{{ variant.BOARD }} is shutting down.',
+      };
+      el.textContent = msgs[action]; el.style.color = '#22c55e';
+      if (action === 'restart') setTimeout(() => location.reload(), 5000);
+    } else {
+      el.textContent = data.detail || 'Failed.'; el.style.color = 'var(--red, #ef4444)';
+    }
+  } catch (e) {
+    el.textContent = 'Request failed.'; el.style.color = 'var(--red, #ef4444)';
+  }
+}
+</script>
+
+{% endblock %}

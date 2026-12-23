@@ -1,5 +1,7 @@
 # Rate Profiles Migration
 
+> **Done:** `server/` (Raspberry Pi) got this feature on 2026-12-23 (v1.0.9). Kept for reference.
+
 "Rate Profiles" lets an admin create named pricing tiers (e.g. "VIP",
 "Standard"), each with its own peso→time coin rates and a color badge, then
 assign a specific profile to individual PCs so certain PCs get better/worse

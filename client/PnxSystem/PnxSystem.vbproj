@@ -13,4 +13,9 @@
     <PackageReference Include="Microsoft.Windows.Compatibility" Version="8.0.8" />
   </ItemGroup>
 
+  <!-- Checks client updates. Written by `python tools/release.py keygen`. -->
+  <ItemGroup>
+    <EmbeddedResource Include="release_key.pem" LogicalName="release_key.pem" Condition="Exists('release_key.pem')" />
+  </ItemGroup>
+
 </Project>

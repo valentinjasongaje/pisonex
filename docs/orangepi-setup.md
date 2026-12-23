@@ -182,13 +182,12 @@ You should see a login screen with the Pisonex logo. If you do —
 | Username | `admin` |
 | Password | `admin123` |
 
-After logging in you'll be on the empty dashboard ("No PCs registered").
+The first login opens the **Account** page: choose a new password (since 1.1.0 nothing else
+opens before that). Then you'll be on the empty dashboard ("No PCs registered").
 Don't worry about that yet — we'll wire the hardware and register PCs
 next.
 
-> 🔒 **Change the password immediately.** Click **Account** in the
-> sidebar → enter `admin123` as the current password → set a strong one. Anyone on your network can
-> reach the dashboard, so don't leave it at `admin123`.
+> 🔒 Choose a strong password: anyone on your network can reach the dashboard.
 
 ---
 

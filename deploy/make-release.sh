@@ -2,8 +2,8 @@
 # ─────────────────────────────────────────────────────────────────────
 #  make-release.sh
 #
-#  Sanitizes this Orange Pi into a "customer-ready" state before SD-card
-#  imaging.  Produces an image-able card where:
+#  Sanitizes this Orange Pi or Raspberry Pi (detected automatically) into
+#  a "customer-ready" state before SD-card imaging.  Produces an image-able card where:
 #
 #    • The Python source on disk is .pyc bytecode only (.py files removed)
 #    • SSH is stopped + disabled + masked
@@ -12,8 +12,8 @@
 #    • .env secrets reset to defaults so first boot regenerates them
 #    • DB, logs, bash history, machine-id, ssh host keys wiped
 #    • .git, .env.example, dev-only files removed — and every other folder of
-#      the repo clone in /opt/pisonex (client/, server/, server-windows/,
-#      tools/, docs/, deploy/): only server-orangepi/, venv/ and VERSION ship
+#      the repo clone in /opt/pisonex (client/, the other servers, tools/,
+#      docs/, deploy/): only this board's server folder, venv/ and VERSION ship
 #    • Free space TRIM'd so the image compresses small
 #
 #  Default mode is --dry-run (prints what would happen, changes nothing).
@@ -27,7 +27,14 @@
 set -uo pipefail
 
 # ── Config ───────────────────────────────────────────────────────────
-PROJECT_DIR="/opt/pisonex/server-orangepi"
+# Raspberry Pi → server/ ; anything else (Orange Pi) → server-orangepi/
+MODEL="$(tr -d '\0' 2>/dev/null </proc/device-tree/model || true)"
+case "$MODEL" in
+    *"Raspberry Pi"*) BOARD="rpi"; SERVER_NAME="server" ;;
+    *)                BOARD="opi"; SERVER_NAME="server-orangepi" ;;
+esac
+PROJECT_DIR="/opt/pisonex/$SERVER_NAME"
+CORE_DIR="/opt/pisonex/server-core"        # code shared by all servers
 VENV_PY="/opt/pisonex/venv/bin/python"
 SYSTEMD_UNIT="/etc/systemd/system/pisonex.service"
 SERVICE_NAME="pisonex"
@@ -65,12 +72,19 @@ exec_or_plan() {
 # ── Sanity checks ────────────────────────────────────────────────────
 [ "$EUID" -eq 0 ] || die "Must run as root."
 [ -d "$PROJECT_DIR" ] || die "Project dir $PROJECT_DIR not found — wrong machine?"
+[ -f "$CORE_DIR/app.py" ] || die "Shared code $CORE_DIR not found — git pull first."
 [ -x "$VENV_PY" ] || die "Venv python $VENV_PY not found."
 case "$(readlink -f "$0")" in
     /opt/pisonex/*) die "Copy this script out of /opt/pisonex first (step 6 deletes it):  cp $0 /root/ && /root/make-release.sh" ;;
 esac
 
 hdr "make-release.sh — PisoNet image prep ($RELEASE_VERSION)"
+info "Board: ${MODEL:-unknown} → shipping $SERVER_NAME/"
+grep -qs "^WorkingDirectory=$PROJECT_DIR\$" "$SYSTEMD_UNIT" || \
+    die "$SYSTEMD_UNIT does not run $PROJECT_DIR — run $PROJECT_DIR/deploy/install.sh first."
+if [ "$BOARD" = "rpi" ] && [ ! -x /usr/local/sbin/pisonex-grow-rootfs ]; then
+    die "pisonex-grow-rootfs is missing — run $PROJECT_DIR/deploy/install.sh first."
+fi
 if [ -d /opt/pisonex/.git ] && command -v git >/dev/null; then
     info "Code in /opt/pisonex: $(git -C /opt/pisonex log -1 --format='%h %s (%cd)' --date=short 2>/dev/null)"
     [ -z "$(git -C /opt/pisonex status --porcelain 2>/dev/null)" ] || \
@@ -97,14 +111,14 @@ fi
 
 # ── 2. Compile .py → .pyc (legacy layout, alongside source) ──────────
 hdr "2. Compile Python source to bytecode"
-PY_COUNT=$(find "$PROJECT_DIR" -name '*.py' -not -path '*/__pycache__/*' | wc -l)
-info "Found $PY_COUNT .py files in $PROJECT_DIR"
+PY_COUNT=$(find "$PROJECT_DIR" "$CORE_DIR" -name '*.py' -not -path '*/__pycache__/*' | wc -l)
+info "Found $PY_COUNT .py files in $PROJECT_DIR and $CORE_DIR"
 if $DRY_RUN; then
-    plan "$VENV_PY -m compileall -b -q $PROJECT_DIR  (would create ~$PY_COUNT .pyc files alongside .py)"
+    plan "$VENV_PY -m compileall -b -q $PROJECT_DIR $CORE_DIR  (would create ~$PY_COUNT .pyc files alongside .py)"
 else
     info "Compiling..."
-    "$VENV_PY" -m compileall -b -q "$PROJECT_DIR" >/dev/null
-    PYC_COUNT=$(find "$PROJECT_DIR" -name '*.pyc' -not -path '*/__pycache__/*' | wc -l)
+    "$VENV_PY" -m compileall -b -q "$PROJECT_DIR" "$CORE_DIR" >/dev/null
+    PYC_COUNT=$(find "$PROJECT_DIR" "$CORE_DIR" -name '*.pyc' -not -path '*/__pycache__/*' | wc -l)
     ok "Generated $PYC_COUNT .pyc files"
     [ "$PYC_COUNT" -ge "$PY_COUNT" ] || die "Compilation incomplete ($PYC_COUNT pyc vs $PY_COUNT py).  Aborting."
 fi
@@ -144,8 +158,8 @@ fi
 # ── 5. Delete .py files and __pycache__ ──────────────────────────────
 hdr "5. Strip .py source"
 info "Will delete $PY_COUNT .py files + any __pycache__ subdirs"
-exec_or_plan "find $PROJECT_DIR -name '*.py' -delete"
-exec_or_plan "find $PROJECT_DIR -type d -name '__pycache__' -exec rm -rf {} + 2>/dev/null || true"
+exec_or_plan "find $PROJECT_DIR $CORE_DIR -name '*.py' -delete"
+exec_or_plan "find $PROJECT_DIR $CORE_DIR -type d -name '__pycache__' -exec rm -rf {} + 2>/dev/null || true"
 ok ".py source removed"
 
 # ── 6. Remove dev-only files ─────────────────────────────────────────
@@ -172,12 +186,12 @@ do
 done
 
 # /opt/pisonex is the whole repo clone (install.sh needs it there). The server
-# only reads files inside server-orangepi/, so everything else is source that
-# must not ship: client/ (VB.NET), server/, server-windows/, tools/, docs/ ...
+# only reads its own folder and server-core/, so everything else is source that
+# must not ship: client/ (VB.NET), the other servers, tools/, docs/ ...
 shopt -s nullglob dotglob
 for p in /opt/pisonex/*; do
     case "${p##*/}" in
-        server-orangepi|venv|VERSION|RELEASE) ;;   # what the device runs on
+        "$SERVER_NAME"|server-core|venv|VERSION|RELEASE) ;;   # what the device runs on
         *) add_target "$p" ;;
     esac
 done
@@ -235,6 +249,7 @@ done
 [ -d "$PROJECT_DIR/dashboard/static/wallpapers" ] && \
     exec_or_plan "rm -rf $PROJECT_DIR/dashboard/static/wallpapers"
 [ -d "$PROJECT_DIR/backups" ] && exec_or_plan "rm -rf $PROJECT_DIR/backups"   # dev data
+exec_or_plan "rm -f $PROJECT_DIR/.lgd-nfy*"          # GPIO library pipe (Raspberry Pi)
 exec_or_plan "journalctl --rotate >/dev/null 2>&1 || true"
 exec_or_plan "journalctl --vacuum-time=1s >/dev/null 2>&1 || true"
 ok "Runtime state wiped"
@@ -244,6 +259,11 @@ hdr "9. Disable SSH"
 exec_or_plan "systemctl stop ssh"
 exec_or_plan "systemctl disable ssh 2>/dev/null || true"
 exec_or_plan "systemctl mask ssh"
+if [ "$BOARD" = "rpi" ]; then
+    exec_or_plan "systemctl mask ssh.socket >/dev/null 2>&1 || true"
+    # Raspberry Pi Connect = remote shell over the internet; sign this card out.
+    exec_or_plan "rm -rf /root/.config/com.raspberrypi.connect /home/*/.config/com.raspberrypi.connect"
+fi
 ok "SSH disabled and masked (un-startable even by 'systemctl start')"
 
 # ── 10. Rotate root password to a long random string ─────────────────
@@ -276,6 +296,11 @@ while IFS=: read -r u _ uid _ _ home _; do
     info "Locking login for user '$u' (UID $uid)"
     exec_or_plan "passwd -l '$u' >/dev/null 2>&1; rm -f '$home/.ssh/authorized_keys' '$home/.bash_history'"
 done < /etc/passwd
+if [ "$BOARD" = "rpi" ]; then
+    # Console auto-login (raspi-config) opens a shell without any password, and
+    # that user may use sudo without one too.
+    exec_or_plan "rm -f /etc/systemd/system/getty@tty1.service.d/autologin.conf"
+fi
 
 # ── 11. Remove SSH host keys + authorized_keys ───────────────────────
 hdr "11. Strip SSH identity files (host keys, authorized_keys, known_hosts)"
@@ -303,6 +328,23 @@ done
 for f in /etc/wpa_supplicant/wpa_supplicant*.conf; do
     [ -f "$f" ] && exec_or_plan "rm -f '$f'"
 done
+if [ "$BOARD" = "rpi" ]; then
+    # Raspberry Pi OS Trixie keeps Wi-Fi in netplan, and Raspberry Pi Imager
+    # leaves the user name, password hash and Wi-Fi password on the boot partition.
+    for f in /etc/netplan/*.yaml; do
+        [ -f "$f" ] || continue
+        if grep -q 'wifis:' "$f" 2>/dev/null; then exec_or_plan "rm -f '$f'"; fi
+    done
+    for f in user-data network-config meta-data custom.toml firstrun.sh userconf.txt userconf wpa_supplicant.conf ssh ssh.txt; do
+        for d in /boot/firmware /boot; do
+            [ -f "$d/$f" ] && exec_or_plan "rm -f '$d/$f'"
+        done
+    done
+    if [ -d /etc/cloud ]; then     # already did its job; must not re-run on customer boards
+        exec_or_plan "touch /etc/cloud/cloud-init.disabled"
+        exec_or_plan "rm -rf /var/lib/cloud /var/log/cloud-init*.log"
+    fi
+fi
 # Clients default to http://pisonex.local — the image must answer to that name.
 exec_or_plan "hostnamectl set-hostname pisonex 2>/dev/null || echo pisonex > /etc/hostname"
 exec_or_plan "sed -i 's/^127\\.0\\.1\\.1.*/127.0.1.1\tpisonex/' /etc/hosts"
@@ -311,7 +353,10 @@ exec_or_plan "rm -f /var/lib/dbus/machine-id"
 # Turn it back on: tools/shrink-image.sh shrinks the image to ~2.4 GB, and this
 # grows it to the customer's full card on first boot. (On a full-size card it
 # just finds nothing to grow and switches itself off again.)
-if [ -f /usr/lib/systemd/system/armbian-resize-filesystem.service ] || \
+# Raspberry Pi: the same job is done by pisonex-grow-rootfs (from install.sh).
+if [ "$BOARD" = "rpi" ]; then
+    exec_or_plan "systemctl enable pisonex-grow-rootfs >/dev/null 2>&1"
+elif [ -f /usr/lib/systemd/system/armbian-resize-filesystem.service ] || \
    [ -f /lib/systemd/system/armbian-resize-filesystem.service ]; then
     exec_or_plan "systemctl enable armbian-resize-filesystem >/dev/null 2>&1"
     [ -e /root/.no_rootfs_resize ] && exec_or_plan "rm -f /root/.no_rootfs_resize"

@@ -119,6 +119,8 @@ Namespace Forms
         ' transient runtime pause/resume flag. When True, no coin hardware is
         ' used or implied and the Insert Coin button is hidden entirely.
         Private _traditionalModeEnabled As Boolean = False
+        ' Paused by the cashier: the line under the main message says so, with the kept time.
+        Private _pausedText As String = Nothing
         Private _isRequestingCoin As Boolean = False  ' true briefly after click, before receiving_coins=True
 
         ' Idle shutdown countdown UI
@@ -1228,7 +1230,8 @@ Namespace Forms
                 _lblPCNumber.PreferredHeight + BadgePadV2 * 2)
             _lblPCNumber.Location = New Point(BadgePadH2, BadgePadV2)
 
-            _lblSub.Text = $"Go to the PisoNet unit and select PC {AppConfig.PCNumber:D2}"
+            SetSubLabel($"Go to the PisoNet unit and select PC {AppConfig.PCNumber:D2}",
+                        Color.FromArgb(140, 160, 200))
             CenterLabels()
             Me.Invalidate()
         End Sub
@@ -1529,6 +1532,10 @@ Namespace Forms
         ''' Prevents AutoSize label reflows and parent-form repaints on every heartbeat.
         ''' </summary>
         Private Sub SetSubLabel(text As String, fore As Color)
+            If _pausedText IsNot Nothing Then      ' a paused PC shows nothing else here
+                text = _pausedText
+                fore = Color.FromArgb(245, 158, 11)
+            End If
             If _lblSub.Text      <> text Then _lblSub.Text      = text
             If _lblSub.ForeColor <> fore  Then _lblSub.ForeColor = fore
         End Sub
@@ -2109,8 +2116,8 @@ Namespace Forms
                 ' Restore Insert Coin button visibility based on current slot state
                 UpdateInsertCoinVisibility()
                 If Not _memberLoggedIn Then
-                    _lblSub.Text = $"Go to the PisoNet unit and select PC {AppConfig.PCNumber:D2}"
-                    _lblSub.ForeColor = Color.FromArgb(140, 160, 200)
+                    SetSubLabel($"Go to the PisoNet unit and select PC {AppConfig.PCNumber:D2}",
+                                Color.FromArgb(140, 160, 200))
                 End If
                 ' Slot closed — restore the membership CTA if the feature is enabled.
                 ' UpdateMembershipUI on the next heartbeat will also handle this, but
@@ -2285,6 +2292,7 @@ Namespace Forms
             ' Show only when: not Traditional Café Mode, slot enabled, not currently
             ' requesting/receiving, server reachable
             _btnInsertCoin.Visible = Not _traditionalModeEnabled AndAlso
+                                     _pausedText Is Nothing AndAlso
                                      _coinSlotEnabled AndAlso
                                      Not _isRequestingCoin AndAlso
                                      _isConnected AndAlso
@@ -2330,6 +2338,20 @@ Namespace Forms
                 _lastLayoutKey = lk
                 CenterLabels()
             End If
+        End Sub
+
+        Public Sub UpdatePaused(paused As Boolean, remainingSeconds As Integer)
+            If Me.IsDisposed OrElse Not Me.IsHandleCreated Then Return
+            If Me.InvokeRequired Then Me.Invoke(Sub() UpdatePaused(paused, remainingSeconds)) : Return
+            If paused Then
+                Dim t = TimeSpan.FromSeconds(remainingSeconds)
+                _pausedText = $"Paused · {CInt(Math.Floor(t.TotalHours)):D2}:{t.Minutes:D2}:{t.Seconds:D2} left. Ask the cashier to continue."
+            Else
+                _pausedText = Nothing
+            End If
+            SetSubLabel($"Go to the PisoNet unit and select PC {AppConfig.PCNumber:D2}",
+                        Color.FromArgb(140, 160, 200))
+            UpdateInsertCoinVisibility()    ' also re-centers the labels
         End Sub
 
         Public Sub SetInsertCoinResult(success As Boolean)

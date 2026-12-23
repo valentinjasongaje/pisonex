@@ -134,6 +134,9 @@ Module Program
         AddHandler _session.CoinProgressChanged, AddressOf OnCoinProgressChanged
         AddHandler _session.CoinSlotChanged, AddressOf OnCoinSlotChanged
         AddHandler _session.TraditionalModeChanged, AddressOf OnTraditionalModeChanged
+        AddHandler _session.PausedChanged, Sub(paused, remaining) _lockMgr.UpdatePaused(paused, remaining)
+        Dim updates = New UpdateDownloader(_api, _session)
+        AddHandler _session.UpdateOffered, AddressOf updates.OnOffered
         AddHandler _session.MembershipUpdated, AddressOf OnMembershipUpdated
         AddHandler _session.CaptureIntervalChanged, AddressOf OnCaptureIntervalChanged
 
@@ -667,6 +670,9 @@ Module Program
             Return
         End If
 
+        ' Everyone knows the default password: set a new one before the panel opens
+        If Config.LicenseStore.IsDefaultPin(enteredPin) AndAlso Not AskForNewAdminPassword() Then Return
+
         Dim panel = New AdminPanel()
         AddHandler panel.ExitRequested, AddressOf ExitApplication
         ' Refresh live UI immediately on save so the user sees changes right away
@@ -725,6 +731,43 @@ Module Program
 
         If dlg.ShowDialog() = DialogResult.OK Then Return txt.Text
         Return Nothing
+    End Function
+
+    ''' <summary>Makes the admin replace the default password. False when they cancel.</summary>
+    Private Function AskForNewAdminPassword() As Boolean
+        Using dlg = New Form() With {.Size = New Size(340, 232), .TopMost = True}
+            Dim lbl = Forms.FormStyles.CreateLabel("This PC still has the default password 1234.", bold:=True)
+            lbl.Location = New Point(24, 16)
+
+            Dim lblNew = Forms.FormStyles.CreateLabel("New password (min. 4 characters)")
+            lblNew.Location = New Point(24, 46)
+            Dim txtNew = Forms.FormStyles.CreateInput(New Point(24, 68), 292, pwChar:="●"c)
+
+            Dim lblAgain = Forms.FormStyles.CreateLabel("Type it again")
+            lblAgain.Location = New Point(24, 106)
+            Dim txtAgain = Forms.FormStyles.CreateInput(New Point(24, 128), 292, pwChar:="●"c)
+
+            Dim btn = Forms.FormStyles.CreateButton("Save", 292, 36)
+            btn.Location = New Point(24, 176)
+            AddHandler btn.Click,
+                Sub()
+                    Dim pin = txtNew.Text.Trim()
+                    Dim problem = If(pin.Length < 4, "The password must be at least 4 characters.",
+                                  If(Config.LicenseStore.IsDefaultPin(pin), "Choose a password other than 1234.",
+                                  If(pin <> txtAgain.Text.Trim(), "The passwords do not match.", Nothing)))
+                    If problem IsNot Nothing Then
+                        MessageBox.Show(dlg, problem, "Admin Password", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+                        Return
+                    End If
+                    Config.LicenseStore.SaveAdminPinHash(pin)
+                    dlg.DialogResult = DialogResult.OK
+                End Sub
+
+            dlg.Controls.AddRange({lbl, lblNew, txtNew, lblAgain, txtAgain, btn})
+            dlg.AcceptButton = btn
+            Forms.FormStyles.MakeBorderless(dlg, "Choose a New Admin Password")
+            Return dlg.ShowDialog() = DialogResult.OK
+        End Using
     End Function
 
     ' ── Watchdog guard (mutual watcher) ───────────────────────────────────

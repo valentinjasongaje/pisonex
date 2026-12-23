@@ -4,6 +4,14 @@ How to turn a working development Orange Pi into a customer-ready,
 flashable SD-card image with the source code obscured and remote access
 disabled.
 
+> **Raspberry Pi:** same pipeline. Read `server/` for `server-orangepi/`, use 64-bit
+> Raspberry Pi OS Lite instead of Armbian, and shrink with
+> `python tools/release.py image card.img --board rpi` (→ `pisonex-rpi-v<version>.img.gz`).
+> `make-release.sh` detects the board and also removes Raspberry Pi Imager's user/Wi-Fi
+> files, Raspberry Pi Connect sign-in and console auto-login. First-boot resize is done
+> by `pisonex-grow-rootfs` (installed by `server/deploy/install.sh`). Setup:
+> [docs/raspberrypi-setup.md](../docs/raspberrypi-setup.md).
+
 > **Audience:** the maintainer of this repo (you).
 > **Frequency:** every time you ship a new version to customers.
 > **Time:** ~45 min hands-on per release, plus compute waits.
@@ -324,7 +332,7 @@ After they download `pisonex-v1.X.img.gz` and follow your instructions:
 3. **Dashboard** — browse to `http://pisonex.local/dashboard` (or the
    IP from their router's admin page; the device appears as `pisonex`)
 4. **Login** — `admin` / `admin123`
-5. **Configure** — sidebar → Account → change the admin password;
+5. **Configure** — the dashboard asks for a new admin password first (1.1.0);
    Settings → Branch card → set their branch name; License → activate
 6. **Install Windows clients** — run `PisonexClientSetup-v<ver>.exe` on each
    PC. Clients default to `http://pisonex.local`, so nothing to type unless
@@ -392,20 +400,15 @@ python main.py
 Only move to the dev Orange Pi when testing the coin signal, relay, GPIO
 pins, or anything `hardware/controller.py` related.
 
-### Future: smoother updates
+### Updates without re-flashing
 
-If/when manual re-flashing becomes painful (e.g. >10 deployed devices),
-consider in this order:
+From 1.1.0, customers update in Dashboard → **Update**. You upload the files, sign the list with
+`release.py manifest` and deploy the website: see §9.6c and §11.4 of the master documentation.
+Boards on 1.0.9 or older need the new image once.
 
-1. **"Update available" banner** on the dashboard — a 30-min feature
-   that hits `https://www.pisonex.com/api/latest-version` and shows
-   customers when a new image exists. Still manual re-flash, but they
-   actually know to do it.
-2. **Self-updater with signed bytecode** — service pulls a signed
-   `update.tar.gz` from your CDN nightly, verifies with a public key
-   baked into the image, replaces `.pyc` files, restarts. ~1–2 days of
-   work. Doesn't re-open SSH.
-3. **Per-device support tunnel** — customer-toggled reverse SSH from
+### Future
+
+1. **Per-device support tunnel** — customer-toggled reverse SSH from
    their device to your support server. Only when really needed.
 
 ---
@@ -542,7 +545,7 @@ If `SECRET_KEY` or `LICENSE_HMAC_SECRET` is blank, a known placeholder
 generates a fresh random 64-hex-char value and writes it back to `.env`;
 a strong value is never touched. The sanitize script **blanks** both so the
 first boot of every flashed card generates its own. `ADMIN_PASSWORD` is not
-generated — it stays `admin123` until the customer changes it. We never
+generated — it is `admin123`, and the first login makes the customer change it. We never
 bake real secrets into the image.
 
 > Older versions of the script wrote `changeme` and the server only replaced its

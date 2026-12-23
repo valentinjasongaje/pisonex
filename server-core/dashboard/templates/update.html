@@ -1,0 +1,49 @@
+{% extends "layout.html" %}
+{% block content %}
+
+<div class="page-header page-header-modern">
+  <div>
+    <h1>Update</h1>
+    <p class="page-subtitle">Update this server first, then the café PCs.</p>
+  </div>
+  <button type="button" class="btn btn-secondary" onclick="checkForUpdate(this)">Check for updates</button>
+</div>
+
+<div class="card update-card">
+  <h2>This server</h2>
+  <p>Installed version: <strong>{{ app_version }}</strong></p>
+  {% if status.available %}
+  <p>New version: <strong>{{ status.available }}</strong></p>
+  {% if notes %}<p class="update-notes">{{ notes }}</p>{% endif %}
+  {% if blocked %}
+  <p class="text-dim">{{ blocked }}</p>
+  {% else %}
+  <p class="text-dim">Your data is backed up first. The dashboard and coin slot stop for a few minutes while it
+    installs. PCs that have time left keep running. If the new version doesn't start, the old one is put back.</p>
+  <button type="button" class="btn btn-primary" id="update-server-btn" onclick="updateServer('{{ status.available }}')">Update to {{ status.available }}</button>
+  {% endif %}
+  {% else %}
+  <p class="text-dim">{{ blocked or "No newer version was found." }}</p>
+  {% endif %}
+  <div id="server-progress" class="update-progress" role="status"></div>
+</div>
+
+<div class="card update-card">
+  <h2>Café PCs</h2>
+  <p class="text-dim">PCs update only while nobody is using them. One PC goes first, and the others follow when it is
+    back. Each PC shows its desktop for about a minute while it installs.</p>
+  <button type="button" class="btn btn-primary" id="update-clients-btn" onclick="updateClients()">Update PCs to {{ app_version }}</button>
+  <button type="button" class="btn btn-secondary" id="stop-clients-btn" onclick="stopClients()" hidden>Stop</button>
+  <div id="clients-progress" class="update-progress" role="status"></div>
+  <div class="table-scroll">
+  <table class="data-table">
+    <thead><tr><th>PC</th><th>Client version</th><th>Status</th></tr></thead>
+    <tbody id="client-rows"></tbody>
+  </table>
+  </div>
+</div>
+
+<script id="update-status" type="application/json">{{ status | tojson }}</script>
+<script>window.PISONEX_VERSION = "{{ app_version }}";</script>
+<script src="/static/js/update.js?v={{ app_version }}" defer></script>
+{% endblock %}

@@ -51,6 +51,12 @@ Namespace Services
         ' business-model toggle changes (default False, matches the wire default).
         Private _lastTraditionalModeEnabled As Boolean = False
 
+        ' Paused dedup — only fire event when the cashier pauses or continues this PC
+        Private _lastPaused As Boolean = False
+
+        ''' <summary>Client version the server wants installed on this idle PC, or Nothing.</summary>
+        Public Property OfferedUpdate As String
+
         ' Capture-interval dedup — only fire event when server-requested interval changes
         Private _lastCaptureIntervalMs As Integer = 0
 
@@ -83,6 +89,10 @@ Namespace Services
         Public Event CoinSlotChanged(enabled As Boolean)
         ''' <summary>Fired when the server's persistent traditional_mode_enabled (Traditional Café Mode) toggle changes.</summary>
         Public Event TraditionalModeChanged(enabled As Boolean)
+        ''' <summary>Fired when the cashier pauses this PC (locked, time kept) or lets it continue.</summary>
+        Public Event PausedChanged(paused As Boolean, remainingSeconds As Integer)
+        ''' <summary>Fired on every heartbeat that offers a client update to this idle PC.</summary>
+        Public Event UpdateOffered(version As String)
         ''' <summary>Fired when membership state changes in heartbeat (enabled, username, balance, etc.).</summary>
         Public Event MembershipUpdated(enabled As Boolean, absorption As Boolean, username As String,
                                         balanceSeconds As Integer, canLogout As Boolean,
@@ -291,6 +301,18 @@ Namespace Services
             If response.traditional_mode_enabled <> _lastTraditionalModeEnabled Then
                 _lastTraditionalModeEnabled = response.traditional_mode_enabled
                 RaiseEvent TraditionalModeChanged(response.traditional_mode_enabled)
+            End If
+
+            ' Paused by the cashier — only fire when it changes
+            If response.session_paused <> _lastPaused Then
+                _lastPaused = response.session_paused
+                RaiseEvent PausedChanged(response.session_paused, response.remaining_seconds)
+            End If
+
+            ' Client update, offered only while nobody uses this PC
+            OfferedUpdate = response.client_update_version
+            If lockedNow AndAlso Not String.IsNullOrEmpty(response.client_update_version) Then
+                RaiseEvent UpdateOffered(response.client_update_version)
             End If
 
             ' Membership state — always fire so the UI can update

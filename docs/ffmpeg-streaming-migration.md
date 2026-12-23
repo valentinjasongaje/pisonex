@@ -1,5 +1,7 @@
 # FFmpeg Live-Video-Stream Migration
 
+> **Done:** `server/` (Raspberry Pi) got this feature on 2026-12-23 (v1.0.9). Kept for reference.
+
 FFmpeg live-video "watch PC" streaming has been added to `server-windows/`.
 When an admin opens the fullscreen monitor view for a PC, the dashboard opens
 a WebSocket to the client and (if the client has `ffmpeg.exe` available)

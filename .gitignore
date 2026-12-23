@@ -11,6 +11,8 @@ venv/
 pisonet.log
 pisonet.log.*
 backups/
+/updates/
+.lgd-nfy*
 dist/
 service_error.log
 data/

@@ -5,11 +5,15 @@ alembic==1.13.3
 pydantic==2.9.2
 pydantic-settings==2.5.2
 python-jose[cryptography]==3.3.0
+cryptography==46.0.3        # tested version; has prebuilt 64-bit and 32-bit ARM wheels
 bcrypt==4.2.1
 python-multipart==0.0.12
 jinja2==3.1.4
 RPLCD==1.3.1
-RPi.GPIO==0.7.1
+# Provides the RPi.GPIO module for every model, including the Pi 5 (the original
+# RPi.GPIO package does not work there). Never install both: they share a folder.
+rpi-lgpio==0.6; sys_platform == "linux"
 smbus2==0.4.3
 aiofiles==24.1.0
 httpx==0.27.2
+psutil==6.1.1

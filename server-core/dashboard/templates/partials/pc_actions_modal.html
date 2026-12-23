@@ -1,0 +1,41 @@
+{# Opened by the "More" button of a PC (openPcActions in admin.js). #}
+{% set _perms = request.state.perms or [] %}
+<div id="pc-actions-modal" class="modal hidden">
+  <div class="modal-box">
+    <h2 id="pca-title"></h2>
+    <input type="hidden" id="pca-pc" />
+
+    {% if "pause_transfer" in _perms %}
+    <div id="pca-time" class="pca-section">
+      <label>Time left: <span id="pca-left"></span></label>
+      <button type="button" id="pca-pause" class="btn btn-default" onclick="pausePc()"></button>
+      <p class="pca-hint" id="pca-pause-hint"></p>
+      <label for="pca-target">Move the time to another PC</label>
+      <div class="pca-row">
+        <select id="pca-target"></select>
+        <button type="button" id="pca-move" class="btn btn-default" onclick="transferPc()">Move</button>
+      </div>
+    </div>
+    <p id="pca-no-time" class="pca-hint">This PC has no time running, so there is nothing to pause or move.</p>
+    {% endif %}
+
+    {% if request.state.user_role == "admin" %}
+    <form id="pca-edit" class="pca-section">
+      <label for="pca-name">Name</label>
+      <input type="text" id="pca-name" maxlength="40" required />
+      <label for="pca-mac">MAC address (used to turn the PC on)</label>
+      <input type="text" id="pca-mac" maxlength="17" placeholder="AA:BB:CC:DD:EE:FF" />
+      <p class="pca-hint">The PC number is set on the PC itself: press Ctrl+Shift+F12 there.</p>
+      <div class="pca-row">
+        <button type="submit" class="btn btn-primary">Save</button>
+        <button type="button" id="pca-remove" class="btn btn-danger" onclick="removePc()">Remove PC</button>
+      </div>
+      <p class="pca-hint" id="pca-remove-hint">To remove this PC, shut it down first.</p>
+    </form>
+    {% endif %}
+
+    <div class="modal-actions">
+      <button type="button" class="btn btn-default" onclick="closePcActions()">Close</button>
+    </div>
+  </div>
+</div>

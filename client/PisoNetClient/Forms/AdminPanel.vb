@@ -1451,6 +1451,10 @@ Namespace Forms
                     MessageBox.Show("New password must be at least 4 characters.", "Validation",
                                     MessageBoxButtons.OK, MessageBoxIcon.Warning) : Return
                 End If
+                If Config.LicenseStore.IsDefaultPin(newPin) Then
+                    MessageBox.Show("1234 is the default password. Choose another one.", "Validation",
+                                    MessageBoxButtons.OK, MessageBoxIcon.Warning) : Return
+                End If
                 If newPin <> newPin2 Then
                     MessageBox.Show("Passwords do not match.", "Validation",
                                     MessageBoxButtons.OK, MessageBoxIcon.Warning) : Return
